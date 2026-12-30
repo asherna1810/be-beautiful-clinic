@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c48e79">
+<meta name="description" content="B.E Beautiful – קליניקת בוטיק לקוסמטיקה מתקדמת של עינת ביטון באופקים. טיפולי פנים, טיפולים מתקדמים, קביעת תור מקוונת ואזור אישי ללקוחות.">
+<title>B.E Beautiful · קליניקת בוטיק לקוסמטיקה מתקדמת באופקים</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/be-icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icons/be-icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="B.E Beautiful">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;600;700&family=Assistant:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div class="bg-decor" aria-hidden="true"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="orb orb-c"></span></div>
+
+<header class="site-header" id="siteHeader">
+  <div class="wrap header-in">
+    <a href="#/" class="logo" aria-label="B.E Beautiful – לדף הבית"><img src="assets/logo.jpeg" alt="B.E Beautiful – Advanced Cosmetic Boutique"></a>
+    <nav class="main-nav" id="mainNav" aria-label="ניווט ראשי">
+      <a href="#/" data-nav="home">בית</a>
+      <a href="#/treatments" data-nav="treatments">טיפולים ומחירים</a>
+      <a href="#/booking" data-nav="booking">קביעת תור</a>
+      <a href="#/personal" data-nav="personal">האזור האישי</a>
+    </nav>
+    <div class="header-cta">
+      <a class="btn btn-ghost btn-sm" href="#/booking">לקביעת תור</a>
+      <button class="icon-btn burger" id="burger" aria-label="תפריט" aria-expanded="false"><span></span><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+
+<main id="app" role="main" tabindex="-1"></main>
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="foot-brand">
+      <div class="foot-logo">B.E <i>Beautiful</i></div>
+      <p class="muted">Advanced Cosmetic Boutique</p>
+      <p class="foot-text">קליניקת בוטיק לקוסמטיקה מתקדמת באופקים — מקצועיות, טכנולוגיה וטיפוח אישי.</p>
+      <a class="ig-link" href="https://www.instagram.com/be.beautiful.clinic/" target="_blank" rel="noopener">Instagram · @be.beautiful.clinic</a>
+    </div>
+    <div>
+      <h4>ניווט מהיר</h4>
+      <ul class="foot-links">
+        <li><a href="#/">בית</a></li>
+        <li><a href="#/treatments">טיפולים ומחירים</a></li>
+        <li><a href="#/booking">קביעת תור</a></li>
+        <li><a href="#/personal">האזור האישי</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>יצירת קשר</h4>
+      <ul class="foot-links">
+        <li><a href="https://wa.me/972507391996" target="_blank" rel="noopener">וואטסאפ · 050-7391996</a></li>
+        <li><span>ברוש 3, אופקים</span></li>
+        <li><button class="linklike" data-open-register>הרשמה כעוד לקוחה חדשה</button></li>
+        <li><a href="#/admin">כניסת עינת · ניהול</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap foot-bottom">
+    <span>© <span id="year"></span> B.E Beautiful · עינת ביטון</span>
+    <span class="muted">התשלום בקליניקה בלבד · כל תור בכפוף לאישור</span>
+  </div>
+</footer>
+
+<a class="wa-float" href="https://wa.me/972507391996?text=%D7%94%D7%99%D7%99%20%D7%A2%D7%99%D7%A0%D7%AA%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%94%D7%99%D7%95%D7%95%D7%A2%D7%A6%D7%95%D7%AA%20%D7%90%D7%99%D7%A9%D7%99%D7%AA" target="_blank" rel="noopener" aria-label="היוועצות בוואטסאפ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 11.5a8.5 8.5 0 0 1-12.7 7.4L4 20l1.1-3.8A8.5 8.5 0 1 1 20.6 11.5Z"/><path d="M8.4 7.8c-.5.1-.8.7-.7 1.4.4 2.7 2.7 5 5.4 5.4.7.1 1.3-.2 1.4-.7l.2-.8-2-1-.7.8c-1.3-.5-2.1-1.3-2.6-2.6l.8-.7-1-2z"/></svg></a>
+
+<div id="modal" class="modal" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/js/data.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
