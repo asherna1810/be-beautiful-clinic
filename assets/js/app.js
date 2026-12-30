@@ -339,7 +339,21 @@ function changeModal(id) {
 }
 
 /* ---------- ADMIN ---------- */
-const ADM_TABS = [['overview', 'סקירה'], ['requests', 'בקשות ואישורים'], ['calendar', 'יומן'], ['clients', 'לקוחות'], ['treatments', 'מחירון'], ['waitlist', 'רשימת המתנה'], ['messages', 'הודעות'], ['settings', 'הגדרות']];
+const ADM_TABS = [['overview', 'סקירה'], ['requests', 'בקשות ואישורים'], ['calendar', 'יומן'], ['clients', 'לקוחות'], ['treatments', 'מחירון'], ['waitlist', 'רשימת המתנה'], ['broadcast', 'הודעות תפוצה'], ['messages', 'הודעות'], ['settings', 'הגדרות']];
+/* ---------- BROADCAST TEMPLATES (from Einat's real messages) ---------- */
+const BC_TPL = [
+  { id: 'price', name: 'מחירון טיפולי פנים', subject: 'מחירון טיפולי פנים – מעודכן', body: "🤍 B.E Beautiful\nAdvanced Cosmetic Boutique\nEinat Biton\n\nמחירון טיפולי פנים – מעודכן\n\n───────────────\n\n✨ טיפול פנים קלאסי\n350 ₪\n\n✨ טיפול אקנה / פיגמנטציה\n400 ₪\n\n✨ מזותרפיה / RF\nבשילוב בוסטרים קליניים\n500 ₪\n\n✨ טיפול מתקדם בשילוב PDRN (סלמון)\n600 ₪\n\n───────────────\n\n💫 הטבות ללקוחות קבועות על בסיס חודשי\n💫 קבלות דיגיטליות\n\n🖤 הטיפולים מבוצעים בהתאמה אישית\n🖤 שימוש בתכשירים ובחומרים קליניים איכותיים\n🖤 תכשירי בית בהתאמה אישית\n\nמותגים מקצועיים בקליניקה:\nHava Zingboim | KB Pure | Juliette Armand | Precise\n\n📞 לתיאום ושריון תורים – בפרטי\n\n───────────────\nBE Beautiful – The best version of yourself" },
+  { id: 'hava', name: 'מוצרי חווה זינגבוים', subject: 'רכישת מוצרי Hava Zingboim באתר – הקוד האישי שלי', body: "*לקוחות אהובות שלי*\nמוצרי חווה זינגבויים ניתנים לרכישה דרכי באתר החדש שהשיקה חווה, יש להזין את הקוד האישי שלי: HZ40282. רכישה ראשונה סבון מתנה ודגימיות. \nבאתר:\nhttps://account.havazingboim.co.il/?locale=he-IL\nכמו תמיד, אני ממשיכה ללוות אותך גם בעולם הדיגיטלי וגם בקליניקה.\nניתן להמשיך לרכוש בקליניקה.\nמוזמנות להפיץ את הרכישה דרך האתר לחברות ובנות משפחה🩷" },
+  { id: 'gernetic', name: 'ערכת ג׳רנטיק', subject: 'חדש! ערכת ג׳רנטיק ממותגת', body: "*חדש🔥!!!*\n\n*ללקוחות הקפדניות שיודעות איכות מהי.✨*\n\n*🌟ערכת ג׳רנטיק:*\n🌟 1. *קרם GG עם גוון - Crème GG*\n🌟 2. *ליפט קרם - Lift Crème*\n❤️ 3. *בושם L'EXQUIS* \n✨ 4. *מראת כיס ממותגת GERNÉTIC*\n✨ 5. *4 דוגמיות Synchro*\n🕯️ 6. *נר ריחני Fleur de Coton*\n\n🎁 *ארוז בתפארת בארנק מהודר GERNÉTIC*\n\nלהזמנות ופרטים נוספים אנא בפרטי" },
+  { id: 'custom', name: 'הודעה חופשית', subject: '', body: 'היי {שם} 🤍\n' }
+];
+function bcStored(id) { try { const raw = localStorage.getItem('be_bc_' + id); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
+function bcLoad(id) { const tpl = BC_TPL.find(x => x.id === id) || BC_TPL[0]; const s = bcStored(tpl.id); return { tpl: tpl.id, subject: s && typeof s.subject === 'string' ? s.subject : tpl.subject, text: s && typeof s.text === 'string' ? s.text : tpl.body }; }
+function bcNew() { const b = bcLoad('price'); b.sel = null; b.sent = {}; return b; }
+function bcChosen(A) { const cs = (A.data.bclients || []).filter(c => c.status === 'active'); const bc = A.bc || {}; return cs.filter(c => bc.sel === null || bc.sel === undefined || !!bc.sel[c.id]); }
+function bcPhone(p) { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '972' + d.slice(1); return d; }
+function bcOpen(c) { const A = ST.admin, bc = A.bc; const text = String(bc.text || '').replace(/\{שם\}/g, String(c.name || '').split(' ')[0] || ''); bc.sent[c.id] = true; window.open(wa(text, bcPhone(c.phone)), '_blank'); render(); const cs = bcChosen(A); toast('נפתח וואטסאפ עבור ' + c.name + ' · ' + cs.filter(x => bc.sent[x.id]).length + ' מתוך ' + cs.length); }
+
 function admSet(tab) { ST.admin.tab = tab; ST.admin.err = null; render(); admLoad(); }
 async function admLoad() {
   const A = ST.admin; if (!A.token) return;
@@ -352,6 +366,7 @@ async function admLoad() {
     else if (t === 'client') { A.data.cd = await API.get('/api/admin/clients/' + A.clientId, { admin: true }); }
     else if (t === 'treatments') { A.data.tr = (await API.get('/api/admin/treatments', { admin: true })).treatments; }
     else if (t === 'waitlist') { A.data.wl = (await API.get('/api/admin/waitlist', { admin: true })).waitlist; }
+    else if (t === 'broadcast') { A.data.bclients = (await API.get('/api/admin/clients', { admin: true })).clients; if (!A.bc) A.bc = bcNew(); }
     else if (t === 'messages') { A.data.msgs = (await API.get('/api/admin/messages', { admin: true })).messages; }
     else if (t === 'settings') { const r = await API.get('/api/admin/settings', { admin: true }); A.data.set = r.settings; A.data.blocks = r.blocks; A.data.sms = r.sms; }
   } catch (e) { if (e.status === 401) { API.setAdminToken(null); A.token = null; } else A.err = e.message; }
@@ -415,6 +430,25 @@ function adminPanel() {
   if (t === 'waitlist') {
     const wl = d.wl; if (!wl) return '<div class="loader"></div>';
     return `<h2>רשימת המתנה</h2>${wl.length ? `<div class="adm-list">${wl.map(w => `<div class="adm-item"><div class="top"><div class="who"><b>${esc(w.client_name)} · ${esc(w.treatment_name)}</b><span>${esc(w.client_phone)} ${w.from_date ? '· מ־' + esc(w.from_date) : ''} ${w.to_date ? 'עד ' + esc(w.to_date) : ''} ${w.pref ? '· ' + esc(w.pref) : ''}</span></div>${badge(w.status === 'offered' ? 'alternative' : 'pending')}</div><div class="actions">${w.status === 'waiting' ? `<button class="mini-btn good" data-act="wl-offer" data-id="${w.id}">הצעת מועד</button>` : `<span class="muted">הוצע: ${esc(w.offer_date || '')} ${esc(w.offer_time || '')}</span>`}<button class="mini-btn bad" data-act="wl-del" data-id="${w.id}">הסרה</button></div></div>`).join('')}</div>` : '<div class="notice">רשימת ההמתנה ריקה.</div>'}`;
+  }
+  if (t === 'broadcast') {
+    const csAll = d.bclients; if (!csAll) return '<div class="loader"></div>';
+    const bc = A.bc || (A.bc = bcNew());
+    const cs = csAll.filter(c => c.status === 'active');
+    const isSel = c => bc.sel === null || bc.sel === undefined || !!bc.sel[c.id];
+    const chosen = cs.filter(isSel);
+    const sentCount = chosen.filter(c => bc.sent[c.id]).length;
+    return `<h2>הודעות תפוצה</h2><p class="muted">שלוש דרכים פשוטות: בוחרת תבנית, עורכת כרצונך, בוחרת נמענות ולוחצת „פתיחת בוואטסאפ”. כל נמענת נפתחת עם ההודעה מוכנה לשליחה — בלי בינה מלאכותית ובלי הקלדות.</p>
+      <div class="card" style="margin-bottom:18px"><h3>1. בחירת תבנית</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${BC_TPL.map(x => `<button class="mini-btn ${x.id === bc.tpl ? 'solid' : ''}" data-act="bc-tpl" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div></div>
+      <div class="card" style="margin-bottom:18px"><h3>2. נושא ותוכן ההודעה</h3>
+        <label class="field"><span>נושא ההודעה</span><input id="bcSubject" value="${esc(bc.subject)}"></label>
+        <label class="field"><span>תוכן ההודעה (אפשר לערוך)</span><textarea id="bcText" rows="16" style="font-size:15px;line-height:1.75">${esc(bc.text)}</textarea></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="mini-btn solid" data-act="bc-copy">העתקת ההודעה</button><button class="mini-btn" data-act="bc-save">שמירת השינויים בתבנית</button><button class="mini-btn" data-act="bc-reset">איפוס התבנית למקור</button></div>
+        <p class="muted" style="font-size:13px;margin-top:10px">אפשר לערוך חופשית ולשמור — השינוי יישמר במכשיר שלך. אפשר לכתוב {שם} והמערכת תחליף אותו בשם הפרטי של הלקוחה.</p></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">3. נמענות</h3><span class="muted">נבחרו ${chosen.length} מתוך ${cs.length} לקוחות פעילות · סומנו כנשלחו ${sentCount}</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="mini-btn" data-act="bc-all">בחירת כל הלקוחות הפעילות</button><button class="mini-btn" data-act="bc-none">ניקוי הבחירה</button>${sentCount ? '<button class="mini-btn" data-act="bc-sent-reset">איפוס סימון „נשלח”</button>' : ''}</div>
+        ${cs.length ? `<div style="max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:4px 10px">${cs.map(c => `<label style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="bc-rcpt" data-id="${c.id}" ${isSel(c) ? 'checked' : ''}><b>${esc(c.name)}</b></span><span class="muted" style="font-size:13px">${esc(c.phone)}${bc.sent[c.id] ? ' · ✓ נשלח' : ''}</span></label>`).join('')}</div>` : '<div class="notice">אין עדיין לקוחות פעילות. אשרי כרטיס לקוחה או הוסיפי לקוחה חדשה.</div>'}
+        <div style="margin-top:16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" data-act="bc-next" ${chosen.length ? '' : 'disabled'}>פתיחת בוואטסאפ לנמענת הבאה · נותרו ${Math.max(0, chosen.length - sentCount)}</button><span class="muted" style="font-size:13px">נפתח חלון וואטסאפ עם ההודעה מוכנה. אחרי השליחה לוחצים שוב על הכפתור וממשיכים לנמענת הבאה.</span></div></div>`;
   }
   if (t === 'messages') {
     const ms = d.msgs; if (!ms) return '<div class="loader"></div>';
@@ -500,6 +534,31 @@ const ACTIONS = {
   'rem-run': async () => { try { const r = await API.post('/api/admin/reminders', {}, { admin: true }); toast('נשלחו ' + r.sent + ' תזכורות (דולגו ' + r.skipped + ')'); admLoad(); } catch (e) { toast(e.message); } }
 };
 
+/* ---------- BROADCAST ACTIONS ---------- */
+Object.assign(ACTIONS, {
+  'bc-tpl': el => { const A = ST.admin; const d = bcLoad(el.dataset.id); A.bc.tpl = d.tpl; A.bc.subject = d.subject; A.bc.text = d.text; render(); },
+  'bc-copy': () => { const ta = $('#bcText'); if (!ta) return; try { ta.focus(); ta.select(); const ok = document.execCommand('copy'); toast(ok ? 'ההודעה הועתקה ללוח' : 'סימון הטקסט בוצע — העתיקי ידנית'); } catch (e) { toast('לא ניתן להעתיק אוטומטית'); } },
+  'bc-save': () => { const A = ST.admin; try { localStorage.setItem('be_bc_' + A.bc.tpl, JSON.stringify({ subject: A.bc.subject, text: A.bc.text })); toast('התבנית נשמרה במכשיר'); } catch (e) { toast('השמירה נכשלה'); } },
+  'bc-reset': () => { const A = ST.admin; try { localStorage.removeItem('be_bc_' + A.bc.tpl); } catch (e) {} const d = bcLoad(A.bc.tpl); A.bc.subject = d.subject; A.bc.text = d.text; render(); toast('התבנית אופסה למקור'); },
+  'bc-all': () => { ST.admin.bc.sel = null; render(); },
+  'bc-none': () => { ST.admin.bc.sel = {}; render(); },
+  'bc-sent-reset': () => { ST.admin.bc.sent = {}; render(); },
+  'bc-next': () => { const A = ST.admin, bc = A.bc; const cs = bcChosen(A); const c = cs.find(x => !bc.sent[x.id]); if (!c) { toast('כל הנמענות סומנו כנשלחו 🎉'); return; } bcOpen(c); },
+  'bc-one': el => { const A = ST.admin; const c = (A.data.bclients || []).find(x => String(x.id) === String(el.dataset.id)); if (c) bcOpen(c); }
+});
+document.addEventListener('input', e => {
+  const A = ST.admin; if (!A.bc) return;
+  if (e.target.id === 'bcSubject') A.bc.subject = e.target.value;
+  if (e.target.id === 'bcText') A.bc.text = e.target.value;
+});
+document.addEventListener('change', e => {
+  const A = ST.admin; if (!A.bc) return;
+  if (e.target.classList && e.target.classList.contains('bc-rcpt')) {
+    if (A.bc.sel === null || typeof A.bc.sel !== 'object') { A.bc.sel = {}; (A.data.bclients || []).filter(c => c.status === 'active').forEach(c => { A.bc.sel[c.id] = true; }); }
+    A.bc.sel[e.target.dataset.id] = e.target.checked;
+  }
+});
+
 document.addEventListener('click', e => {
   const nav = e.target.closest('.main-nav a'); if (nav) { $('#mainNav').classList.remove('open'); }
   const el = e.target.closest('[data-act]'); if (!el) return;
@@ -522,7 +581,7 @@ function render() {
   if (ST.loadError && !ST.treatments) { app.innerHTML = '<div class="wrap page"><div class="notice bad">' + esc(ST.loadError) + '</div><button class="btn btn-primary" onclick="location.reload()">ניסיון חוזר</button></div>'; return; }
   app.innerHTML = (views[r.name] || viewHome)();
   $$('.main-nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === ('#/' + (r.name === 'home' ? '' : r.name))));
-  if (r.name === 'admin' && ST.admin.token && !ST.admin.loading && ST.admin.data[ST.admin.tab === 'overview' ? 'ov' : ST.admin.tab === 'requests' ? 'req' : ST.admin.tab === 'calendar' ? 'day' : ST.admin.tab === 'clients' ? 'clients' : ST.admin.tab === 'client' ? 'cd' : ST.admin.tab === 'treatments' ? 'tr' : ST.admin.tab === 'waitlist' ? 'wl' : ST.admin.tab === 'messages' ? 'msgs' : 'set'] === undefined) admLoad();
+  if (r.name === 'admin' && ST.admin.token && !ST.admin.loading && ST.admin.data[ST.admin.tab === 'overview' ? 'ov' : ST.admin.tab === 'requests' ? 'req' : ST.admin.tab === 'calendar' ? 'day' : ST.admin.tab === 'clients' ? 'clients' : ST.admin.tab === 'client' ? 'cd' : ST.admin.tab === 'treatments' ? 'tr' : ST.admin.tab === 'waitlist' ? 'wl' : ST.admin.tab === 'messages' ? 'msgs' : ST.admin.tab === 'broadcast' ? 'bclients' : 'set'] === undefined) admLoad();
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo({ top: 0, behavior: 'instant' }); });
 $('#burger').addEventListener('click', () => { const n = $('#mainNav'); n.classList.toggle('open'); });
