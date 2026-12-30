@@ -58,15 +58,23 @@ function badge(s) {
 
 /* ---------- registration modal ---------- */
 function registerModal() {
-  openModal('<div class="eyebrow">JOIN THE CLINIC</div><h2 style="font-size:2rem">הרשמה לקוחות חדשות</h2><p class="muted">מלאי שם וטלפון. עינת תאשר את כרטיס הלקוחה ותקבלי הודעה כשהאזור האישי נפתח.</p><form id="regForm"><label class="field"><span>שם מלא</span><input id="regName" autocomplete="name" required placeholder="למשל: נועה לוי"></label><label class="field"><span>מספר טלפון</span><input id="regPhone" inputmode="tel" autocomplete="tel" required placeholder="05X-XXXXXXX"></label><div id="regMsg"></div><button class="btn btn-primary btn-block" type="submit">שליחת בקשת הצטרפות</button></form>');
+  openModal('<div class="eyebrow">JOIN THE CLINIC</div><h2 style="font-size:2rem">הרשמה לקוחות חדשות</h2><p class="muted">מלאי שם וטלפון — האזור האישי שלך ייפתח מיד, בלי המתנה לאישור. שם תוכלי לקבוע תור, לראות היסטוריה ולעקוב אחרי הטיפולים.</p><form id="regForm"><label class="field"><span>שם מלא</span><input id="regName" autocomplete="name" required placeholder="למשל: נועה לוי"></label><label class="field"><span>מספר טלפון</span><input id="regPhone" inputmode="tel" autocomplete="tel" required placeholder="05X-XXXXXXX"></label><div id="regMsg"></div><button class="btn btn-primary btn-block" type="submit">הרשמה וכניסה לאזור האישי</button></form>');
   $('#regForm').addEventListener('submit', async e => {
     e.preventDefault();
     const name = $('#regName').value.trim(), phone = $('#regPhone').value.trim();
     const msg = $('#regMsg'); msg.innerHTML = '';
     try {
       const r = await API.post('/api/register', { name, phone }, { auth: false });
-      msg.innerHTML = '<div class="notice ok">' + esc(r.message || 'בקשתך נקלטה.') + '</div>';
-      $('#regForm').querySelector('button').disabled = true;
+      if (r.token) {
+        API.setClientToken(r.token);
+        await loadMe();
+        toast('ההרשמה הושלמה — האזור האישי שלך פתוח');
+        closeModal();
+        go('#/personal');
+      } else {
+        msg.innerHTML = '<div class="notice ok">' + esc(r.message || 'ההרשמה הושלמה.') + '</div>';
+        $('#regForm').querySelector('button').disabled = true;
+      }
     } catch (err) { msg.innerHTML = '<div class="notice bad">' + esc(err.message) + '</div>'; }
   });
 }
@@ -216,7 +224,7 @@ function viewLogin(next) {
       ${L.err ? `<div class="notice bad">${esc(L.err)}</div>` : ''}
       <label class="field"><span>מספר טלפון</span><input id="loginPhone" inputmode="tel" autocomplete="tel" placeholder="05X-XXXXXXX" value="${esc(L.phone || '')}"></label>
       <button class="btn btn-primary btn-block" data-act="send-otp" ${L.busy ? 'disabled' : ''}>שליחת קוד ב-SMS</button>
-      <p style="text-align:center;margin-top:16px"><a class="linklike" href="${wa('היי עינת, אשמח להתחבר לאזור האישי.')}" target="_blank" rel="noopener">לקוחה חדשה? כתבי לעינת בוואטסאפ</a></p>
+      <p style="text-align:center;margin-top:16px"><a class="linklike" href="${wa('היי עינת, אשמח להתחבר לאזור האישי.')}" target="_blank" rel="noopener">הרשמה נתקלה בבעיה? כתבי לעינת בוואטסאפ</a></p>
     </div>`;
 }
 
