@@ -204,8 +204,8 @@ async function verifyOtp() {
     go('#/' + (next === 'booking' ? 'booking' : 'personal'));
   } catch (e) { ST.login.err = e.message; ST.login.busy = false; render(); }
 }
-function logout() { API.setClientToken(null); ST.me = null; ST.wiz = { step: 1, tid: null, date: null, time: null, note: '', days: null, loading: false, err: null, done: null }; toast('התנתקת מהאזור האישי'); go('#/personal'); }
-async function loadMe() { try { ST.me = await API.get('/api/me'); } catch (e) { if (e.status === 401) { API.setClientToken(null); ST.me = null; } } }
+function logout() { API.setClientToken(null); ST.me = null; ST.pushOn = false; ST.wiz = { step: 1, tid: null, date: null, time: null, note: '', days: null, loading: false, err: null, done: null }; toast('התנתקת מהאזור האישי'); go('#/personal'); }
+async function loadMe() { try { ST.me = await API.get('/api/me'); if (ST.me) pushSync(); } catch (e) { if (e.status === 401) { API.setClientToken(null); ST.me = null; ST.pushOn = false; } } }
 
 function viewLogin(next) {
   const L = ST.login; L.next = next || L.next || 'personal';
@@ -293,6 +293,41 @@ function apptCard(b, actions) {
   return `<div class="appt"><div class="when"><b>${dt.getDate()}</b><span>${dt.toLocaleDateString('he-IL', { month: 'short' })} · ${heDays[dt.getDay()]}׳</span></div>
     <div class="info"><b>${esc(b.treatmentName)}</b><span>${esc(fmtDate(b.date))} · ${esc(b.time)}</span> ${badge(b.status)} ${b.altDate ? `<div class="muted" style="font-size:13.5px">מועד חלופי: ${esc(fmtDate(b.altDate))} ${esc(b.altTime)}</div>` : ''}</div>${actions ? `<div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;flex-direction:column">${actions}</div>` : ''}</div>`;
 }
+const INTAKE_CONDS = ['הריון או הנקה', 'אפילפסיה', 'סוכרת', 'קוצב לב או התקן חשמלי', 'מחלת עור פעילה', 'הרפס פעיל', 'טיפול ברואקוטן (איזוטרטינואין)', 'מדללי דם', 'מחלה אוטואימונית', 'טיפול אונקולוגי', 'אחר'];
+
+function pushSupported() { return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window); }
+function pushKey(s) { const pad = '='.repeat((4 - (s.length % 4)) % 4); const b = (s + pad).replace(/-/g, '+').replace(/_/g, '/'); const raw = atob(b); const arr = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i); return arr; }
+async function pushSync(admin) { ST.pushSupported = pushSupported(); if (!ST.pushSupported) { ST.pushOn = false; return; } try { if (Notification.permission !== 'granted') { ST.pushOn = false; return; } const st = await API.get('/api/push/status', { admin: !!admin }); ST.pushOn = Number(st.count || 0) > 0; } catch (e) { ST.pushOn = false; } if (route().name === 'personal' || route().name === 'admin') render(); }
+async function pushEnable(admin) { if (!pushSupported()) { toast('הדפדפן הזה לא תומך בהתראות Push. באייפון יש להוסיף את האתר למסך הבית.'); return; } try { const perm = await Notification.requestPermission(); if (perm !== 'granted') { toast('יש לאשר התראות בדפדפן כדי לקבל עדכונים.'); return; } const cfg = await API.get('/api/push/config', { auth: false }); const reg = await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription(); if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKey(cfg.publicKey) }); await API.post('/api/push/subscribe', { subscription: sub.toJSON(), ua: String(navigator.userAgent || '').slice(0, 250) }, { admin: !!admin }); ST.pushSupported = true; ST.pushOn = true; toast('ההתראות הופעלו במכשיר הזה ✓'); render(); } catch (e) { toast(e.message || 'לא הצלחתי להפעיל התראות'); } }
+async function pushDisable(admin) { try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); const endpoint = sub ? sub.endpoint : null; await API.post('/api/push/unsubscribe', { endpoint: endpoint }, { admin: !!admin }); if (sub) await sub.unsubscribe(); ST.pushOn = false; toast('ההתראות כובו במכשיר הזה'); render(); } catch (e) { toast(e.message || 'לא הצלחתי לכבות התראות'); } }
+async function pushTest() { try { const r = await API.post('/api/push/test', {}, { admin: true }); toast('נשלחה התראת בדיקה ל-' + (r.sent || 0) + ' מכשירים'); } catch (e) { toast(e.message); } }
+function pushBox(admin) { const on = !!ST.pushOn; const sup = ST.pushSupported !== false; return '<div class="card" style="padding:22px"><h4 style="margin-bottom:8px">' + (admin ? 'התראות ניהול למכשיר' : 'התראות למכשיר') + '</h4><p class="muted" style="font-size:15px">' + (admin ? 'קבלי התראה על בקשות תור, ביטולים, שינויים וטופסי בריאות חדשים.' : 'קבלי התראה על אישור תור, מועד חלופי, שינוי ותזכורת לפני התור — גם כשהאפליקציה סגורה.') + '</p>' + (sup ? (on ? '<button class="btn btn-ghost btn-sm btn-block" data-act="' + (admin ? 'apush-off' : 'push-off') + '">כיבוי התראות במכשיר</button>' : '<button class="btn btn-primary btn-sm btn-block" data-act="' + (admin ? 'apush-on' : 'push-on') + '">הפעלת התראות</button>') : '<p class="muted" style="font-size:13px">באייפון: הוסיפי את האתר למסך הבית ופתחי משם.</p>') + (admin && on ? '<button class="mini-btn" style="margin-top:8px" data-act="push-test">שליחת התראת בדיקה</button>' : '') + '</div>'; }
+
+function intakeModal() {
+  const it = (ST.me && ST.me.intake) || {};
+  const conds = Array.isArray(it.conditions) ? it.conditions : [];
+  openModal(`<div class="eyebrow">HEALTH &amp; CONSENT</div><h2 style="font-size:1.9rem">הצהרת בריאות והסכמה</h2><p class="muted">המידע נשמר בכרטיס הלקוחה ומוצג לעינת בלבד. יש למלא לפני הטיפול ולהעדכן בכל שינוי.</p><form id="intakeForm">
+    <label class="field"><span>אלרגיות (לתרופות, חומרים או מוצרי קוסמטיקה)</span><textarea id="inAllergies" rows="2">${esc(it.allergies || '')}</textarea></label>
+    <label class="field"><span>תרופות קבועות ותוספים</span><textarea id="inMeds" rows="2">${esc(it.medications || '')}</textarea></label>
+    <div class="field"><span>מצבים רפואיים (סמני כל מה שרלוונטי)</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${INTAKE_CONDS.map(c => `<label style="display:flex;gap:7px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 10px"><input type="checkbox" class="in-cond" value="${esc(c)}" ${conds.includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</div></div>
+    <label class="field"><span>פירוט "אחר" (אם נבחר)</span><input id="inOther" value="${esc(it.otherCondition || '')}"></label>
+    <label class="field"><span>טיפולים קוסמטיים קודמים (בוטוקס, פילרים, לייזר, פילינג וכו')</span><textarea id="inPrev" rows="2">${esc(it.previous || '')}</textarea></label>
+    <label class="field"><span>משהו נוסף שעינת צריכה לדעת?</span><textarea id="inNotes" rows="2">${esc(it.notes || '')}</textarea></label>
+    <div class="notice" style="font-size:14px">אני מצהירה שהמידע שמסרתי נכון ומלא, ידוע לי שיש לעדכן את עינת בכל שינוי במצב הבריאותי או בתרופות, ואני מסכימה לקבלת טיפול לאחר בדיקת התאמה. אני מסכימה לשמירת הפרטים בכרטיס הלקוחה שלי.</div>
+    <label class="field"><span>חתימה — הקלדת שם מלא</span><input id="inConsentName" required value="${esc(it.consentName || '')}"></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input type="checkbox" id="inConsent" required ${it.consentName ? 'checked' : ''}><span style="font-size:14px">קראתי ואני מאשרת את ההצהרה וההסכמה הבריאותית.</span></label>
+    <div id="inMsg"></div><button class="btn btn-primary btn-block" type="submit">שמירת הצהרת הבריאות</button></form>`);
+  $('#intakeForm').addEventListener('submit', async e => {
+    e.preventDefault(); const btn = e.target.querySelector('button[type="submit"]'); const msg = $('#inMsg'); msg.innerHTML = ''; btn.disabled = true;
+    try { const r = await API.post('/api/me/intake', { allergies: $('#inAllergies').value, medications: $('#inMeds').value, conditions: $('.in-cond').filter(x => x.checked).map(x => x.value), otherCondition: $('#inOther').value, previous: $('#inPrev').value, notes: $('#inNotes').value, consentName: $('#inConsentName').value, consent: $('#inConsent').checked }); if (ST.me) ST.me.intake = r.intake; closeModal(); toast('הצהרת הבריאות נשמרה ✓'); render(); } catch (err) { btn.disabled = false; msg.innerHTML = '<div class="notice bad">' + esc(err.message) + '</div>'; }
+  });
+}
+function intakeAdminHtml(it) {
+  if (!it) return '<p class="muted">טרם מולא טופס בריאות דיגיטלי.</p>';
+  const rows = [['אלרגיות', it.allergies], ['תרופות קבועות', it.medications], ['מצבים רפואיים', (it.conditions || []).join(', ') + (it.otherCondition ? ' · ' + it.otherCondition : '')], ['טיפולים קודמים', it.previous], ['הערות נוספות', it.notes]].filter(x => x[1]);
+  return '<div style="display:grid;gap:10px">' + (rows.length ? rows.map(x => '<div><b>' + esc(x[0]) + ':</b> ' + esc(x[1]) + '</div>').join('') : '<p class="muted">לא דווחו נתונים מיוחדים.</p>') + '</div><p class="muted" style="font-size:13px;margin-top:10px">חתמה: ' + esc(it.consentName || '') + ' · ' + esc(String(it.consentAt || it.updatedAt || '').replace('T', ' ').slice(0, 16)) + '</p>';
+}
+
 function viewPersonal() {
   if (!API.clientToken()) return `<div class="wrap page"><div class="page-head"><div class="eyebrow">MY AREA</div><h1 class="page-title">האזור האישי</h1></div>${viewLogin('personal')}</div>`;
   if (!ST.me) return `<div class="loader"></div>`;
@@ -305,6 +340,7 @@ function viewPersonal() {
     <div class="me-hero fade"><div style="position:relative;z-index:1"><div class="eyebrow" style="color:#e9c7ac">SHALOM ${esc(me.client.name)}</div><h2>ברוכה הבאה, ${esc(me.client.name.split(' ')[0])}</h2><p>${esc(me.client.phone)} · כאן מחכים התורים, ההיסטוריה ושגרת הטיפוח שלך.</p></div></div>
     <div class="me-grid" style="margin-top:22px">
       <div>
+        ${!me.intake ? `<div class="card" style="margin-bottom:18px;border:1.5px solid rgba(196,142,121,.5)"><h3 style="margin-bottom:6px">הצהרת בריאות והסכמה</h3><p class="muted" style="font-size:15px">לפני הטיפול הראשון יש למלא שאלון בריאות קצר והצהרת הסכמה דיגיטלית.</p><button class="btn btn-primary btn-sm" data-act="intake-open">מילוי הטופס</button></div>` : ''}
         ${next ? `<h3 style="font-size:1.5rem">התור הבא שלך</h3>${apptCard(next)}` : `<div class="notice">אין לך תור מאושר כרגע. <a class="linklike" href="#/booking">לקביעת תור חדש</a></div>`}
         ${active.filter(b => b !== next).length ? `<h3 style="font-size:1.5rem;margin-top:22px">בקשות ותורים פעילים</h3>` + active.filter(b => b !== next).map(b => {
           let acts = '';
@@ -319,6 +355,8 @@ function viewPersonal() {
       </div>
       <aside style="display:grid;gap:18px">
         <div class="routine-box"><h4>שגרת טיפוח אישית</h4>${rt ? `<p><b>בוקר:</b> ${esc(rt.morning || '—')}</p><p><b>ערב:</b> ${esc(rt.evening || '—')}</p><span class="muted" style="font-size:13px">עודכן ${esc((rt.updated_at || '').slice(0, 10))}</span>` : '<p class="muted">עינת תעלה כאן את שגרת הבוקר והערב אחרי הטיפול.</p>'}</div>
+        <div class="card" style="padding:22px"><h4 style="margin-bottom:8px">הצהרת בריאות</h4>${me.intake ? `<p class="muted" style="font-size:15px">הטופס עודכן ${esc(String(me.intake.updatedAt || me.intake.consentAt || '').slice(0, 10))}</p><button class="mini-btn" data-act="intake-open">עדכון הטופס</button>` : `<p class="muted" style="font-size:15px">טרם מולא טופס רפואי.</p><button class="mini-btn solid" data-act="intake-open">מילוי הטופס</button>`}</div>
+        ${pushBox(false)}
         <div class="card" style="padding:22px"><h4 style="margin-bottom:8px">רשימת המתנה</h4><p class="muted" style="font-size:15px">לא מצאת מועד? הצטרפי לרשימה ונעדכן אותך כשמתפנה מקום.</p>
           ${me.waitlist.length ? `<div style="margin-bottom:12px">${me.waitlist.map(w => `<div class="adm-item" style="padding:12px 14px;margin-bottom:8px"><b>${esc(w.treatment_name || w.treatment_id)}</b><div>${badge(w.status === 'waiting' ? 'pending' : w.status === 'offered' ? 'alternative' : 'done')} ${w.offer_date ? `<span style="font-size:13.5px">— ${esc(fmtDate(w.offer_date))} ${esc(w.offer_time)}</span>` : ''}</div>${w.status !== 'cancelled' ? `<button class="mini-btn bad" style="margin-top:6px" data-act="wl-cancel" data-id="${w.id}">הסרה</button>` : ''}</div>`).join('')}</div>` : ''}
           <button class="btn btn-ghost btn-sm btn-block" data-act="open-waitlist">הצטרפות לרשימת המתנה</button></div>
@@ -357,8 +395,19 @@ const BC_TPL = [
 ];
 function bcStored(id) { try { const raw = localStorage.getItem('be_bc_' + id); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
 function bcLoad(id) { const tpl = BC_TPL.find(x => x.id === id) || BC_TPL[0]; const s = bcStored(tpl.id); return { tpl: tpl.id, subject: s && typeof s.subject === 'string' ? s.subject : tpl.subject, text: s && typeof s.text === 'string' ? s.text : tpl.body }; }
-function bcNew() { const b = bcLoad('price'); b.sel = null; b.sent = {}; return b; }
-function bcChosen(A) { const cs = (A.data.bclients || []).filter(c => c.status === 'active'); const bc = A.bc || {}; return cs.filter(c => bc.sel === null || bc.sel === undefined || !!bc.sel[c.id]); }
+function bcNew() { const b = bcLoad('price'); b.sel = null; b.sent = {}; b.filter = 'all'; return b; }
+function bcPool(A) {
+  const cs = (A.data.bclients || []).filter(c => c.status === 'active');
+  const f = (A.bc && A.bc.filter) || 'all';
+  if (f === 'all') return cs;
+  const now = Date.now();
+  if (f === 'new30') return cs.filter(c => { const t = Date.parse(c.created_at || ''); return !isNaN(t) && now - t <= 30 * 86400000; });
+  if (f === 'hasform') return cs.filter(c => Number(c.has_intake) > 0);
+  if (f === 'noform') return cs.filter(c => !Number(c.has_intake));
+  if (f === 'dormant60') return cs.filter(c => { const t = Date.parse(c.last_visit || ''); return !isNaN(t) && now - t > 60 * 86400000; });
+  return cs;
+}
+function bcChosen(A) { const cs = bcPool(A); const bc = A.bc || {}; return cs.filter(c => bc.sel === null || bc.sel === undefined || !!bc.sel[c.id]); }
 function bcPhone(p) { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '972' + d.slice(1); return d; }
 function bcOpen(c) { const A = ST.admin, bc = A.bc; const text = String(bc.text || '').replace(/\{שם\}/g, String(c.name || '').split(' ')[0] || ''); bc.sent[c.id] = true; window.open(wa(text, bcPhone(c.phone)), '_blank'); render(); const cs = bcChosen(A); toast('נפתח וואטסאפ עבור ' + c.name + ' · ' + cs.filter(x => bc.sent[x.id]).length + ' מתוך ' + cs.length); }
 
@@ -378,11 +427,11 @@ async function admLoad() {
     else if (t === 'messages') { A.data.msgs = (await API.get('/api/admin/messages', { admin: true })).messages; }
     else if (t === 'settings') { const r = await API.get('/api/admin/settings', { admin: true }); A.data.set = r.settings; A.data.blocks = r.blocks; A.data.sms = r.sms; }
   } catch (e) { if (e.status === 401) { API.setAdminToken(null); A.token = null; } else A.err = e.message; }
-  A.loading = false; if (route().name === 'admin') render();
+  A.loading = false; if (route().name === 'admin') render(); if (t === 'settings') pushSync(true);
 }
 function viewAdmin() {
   const A = ST.admin;
-  if (!A.token) return `<div class="wrap page"><div class="card fade" style="max-width:430px;margin-inline:auto"><div class="eyebrow">CLINIC MANAGEMENT</div><h2 style="font-size:1.9rem">כניסת עינת</h2><p class="muted">ניהול יומן, בקשות, לקוחות ומחירון. הקוד הראשוני: 1234 (מומלץ להחליף בהגדרות).</p>${A.err ? `<div class="notice bad">${esc(A.err)}</div>` : ''}<label class="field"><span>קוד גישה</span><input id="admPin" type="password" inputmode="numeric" placeholder="••••"></label><button class="btn btn-primary btn-block" data-act="adm-login">כניסה</button></div></div>`;
+  if (!A.token) return `<div class="wrap page"><div class="card fade" style="max-width:430px;margin-inline:auto"><div class="eyebrow">CLINIC MANAGEMENT</div><h2 style="font-size:1.9rem">כניסת עינת</h2><p class="muted">ניהול יומן, בקשות, לקוחות ומחירון.</p>${A.err ? `<div class="notice bad">${esc(A.err)}</div>` : ''}<label class="field"><span>קוד גישה</span><input id="admPin" type="password" inputmode="numeric" placeholder="••••"></label><button class="btn btn-primary btn-block" data-act="adm-login">כניסה</button></div></div>`;
   return `<div class="wrap admin-shell">
     <aside class="admin-side"><h3>B.E Beautiful</h3><div class="muted">מרכז התפעול של עינת</div>
       <div class="admin-nav">${ADM_TABS.map(t => `<button class="${A.tab === t[0] ? 'on' : ''}" data-act="adm-tab" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div>
@@ -419,12 +468,13 @@ function adminPanel() {
   if (t === 'clients') {
     const list = d.clients || [];
     return `<h2>לקוחות</h2><div style="display:flex;gap:10px;margin-bottom:16px"><input class="search" id="cliSearch" placeholder="חיפוש לפי שם או טלפון" style="margin:0" value="${esc(A.q || '')}"><button class="mini-btn solid" data-act="client-new">+ לקוחה חדשה</button></div>
-      <div class="adm-list">${list.filter(c => !A.q || c.name.includes(A.q) || c.phone.includes(A.q)).map(c => `<div class="adm-item"><div class="top"><div class="who"><b>${esc(c.name)}</b><span>${esc(c.phone)} · ${c.visits || 0} טיפולים</span></div><div style="display:flex;gap:8px;align-items:center">${c.status === 'pending' ? '<span class="badge b-pending">ממתין לאישור</span>' : c.status === 'disabled' ? '<span class="badge b-cancel">מושבת</span>' : '<span class="badge b-approved">פעיל</span>'}<button class="mini-btn" data-act="client-open" data-id="${c.id}">כרטיס לקוחה</button></div></div></div>`).join('') || '<div class="notice">לא נמצאו לקוחות.</div>'}</div>`;
+      <div class="adm-list">${list.filter(c => !A.q || c.name.includes(A.q) || c.phone.includes(A.q)).map(c => `<div class="adm-item"><div class="top"><div class="who"><b>${esc(c.name)}</b><span>${esc(c.phone)} · ${c.visits || 0} טיפולים${c.last_visit ? ' · ביקרה ' + esc(fmtDateShort(c.last_visit)) : ''}</span></div><div style="display:flex;gap:8px;align-items:center">${Number(c.has_intake) > 0 ? '<span class="badge b-approved">טופס ✓</span>' : '<span class="badge b-pending">טופס חסר</span>'}${c.status === 'pending' ? '<span class="badge b-pending">ממתין לאישור</span>' : c.status === 'disabled' ? '<span class="badge b-cancel">מושבת</span>' : '<span class="badge b-approved">פעיל</span>'}<button class="mini-btn" data-act="client-open" data-id="${c.id}">כרטיס לקוחה</button></div></div></div>`).join('') || '<div class="notice">לא נמצאו לקוחות.</div>'}</div>`;
   }
   if (t === 'client') {
     const cd = d.cd; if (!cd) return '<div class="loader"></div>'; const c = cd.client;
     return `<button class="mini-btn" data-act="adm-tab" data-tab="clients" style="margin-bottom:14px">→ חזרה לרשימה</button><h2>${esc(c.name)}</h2><p class="muted">${esc(c.phone)} · כרטיס לקוחה</p>
       <div class="admin-nav" style="display:flex;gap:8px;margin-bottom:18px"><button class="mini-btn ${c.status === 'active' ? 'solid' : ''}" data-act="client-status" data-id="${c.id}" data-status="active">גישה פעילה</button><button class="mini-btn ${c.status === 'disabled' ? 'solid' : ''}" data-act="client-status" data-id="${c.id}" data-status="disabled">השעיית גישה</button></div>
+      <div class="card" style="margin-bottom:18px"><h3>הצהרת בריאות והסכמה</h3>${intakeAdminHtml(cd.intake)}</div>
       <div class="card" style="margin-bottom:18px"><h3>היסטוריה</h3>${cd.history.length ? cd.history.map(h => `<div class="tl-item" style="margin-bottom:10px"><span class="tl-dot"></span><div><b>${esc(h.treatment)}</b> <span>${esc(h.date)}</span>${h.summary ? `<p style="margin:4px 0 0">${esc(h.summary)}</p>` : ''}${h.private_note ? `<p class="muted" style="font-size:13px">הערה פנימית: ${esc(h.private_note)}</p>` : ''}</div></div>`).join('') : '<p class="muted">אין רישומי טיפול עדיין.</p>'}
         <form id="histForm" style="margin-top:16px;border-top:1px dashed var(--line);padding-top:14px"><h4>הוספת טיפול שבוצע</h4><div class="row3"><label class="field"><span>תאריך</span><input type="date" id="histDate" value="${dstr(new Date())}"></label><label class="field"><span>טיפול</span><input id="histTreat" placeholder="לדוגמה: טיפול פנים קלאסי"></label><label class="field"><span>סיכום ללקוחה</span><input id="histSum"></label></div><label class="field"><span>הערה פנימית (לא מוצגת ללקוחה)</span><input id="histPriv"></label><button class="btn btn-primary btn-sm">שמירת רישום</button></form></div>
       <div class="card" style="margin-bottom:18px"><h3>שגרת טיפוח ביתית</h3><label class="field"><span>בוקר</span><textarea id="rtM" rows="2">${esc(cd.routine ? cd.routine.morning || '' : '')}</textarea></label><label class="field"><span>ערב</span><textarea id="rtE" rows="2">${esc(cd.routine ? cd.routine.evening || '' : '')}</textarea></label><button class="btn btn-primary btn-sm" data-act="routine-save" data-id="${c.id}">שמירת שגרה</button></div>
@@ -442,7 +492,7 @@ function adminPanel() {
   if (t === 'broadcast') {
     const csAll = d.bclients; if (!csAll) return '<div class="loader"></div>';
     const bc = A.bc || (A.bc = bcNew());
-    const cs = csAll.filter(c => c.status === 'active');
+    const cs = bcPool(A);
     const isSel = c => bc.sel === null || bc.sel === undefined || !!bc.sel[c.id];
     const chosen = cs.filter(isSel);
     const sentCount = chosen.filter(c => bc.sent[c.id]).length;
@@ -454,6 +504,7 @@ function adminPanel() {
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="mini-btn solid" data-act="bc-copy">העתקת ההודעה</button><button class="mini-btn" data-act="bc-save">שמירת השינויים בתבנית</button><button class="mini-btn" data-act="bc-reset">איפוס התבנית למקור</button></div>
         <p class="muted" style="font-size:13px;margin-top:10px">אפשר לערוך חופשית ולשמור — השינוי יישמר במכשיר שלך. אפשר לכתוב {שם} והמערכת תחליף אותו בשם הפרטי של הלקוחה.</p></div>
       <div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">3. נמענות</h3><span class="muted">נבחרו ${chosen.length} מתוך ${cs.length} לקוחות פעילות · סומנו כנשלחו ${sentCount}</span></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0"><span class="muted" style="font-size:14px">סינון נמענות:</span><select id="bcFilter" class="search" style="margin:0;max-width:260px"><option value="all" ${(bc.filter || 'all') === 'all' ? 'selected' : ''}>כל הלקוחות הפעילות</option><option value="new30" ${bc.filter === 'new30' ? 'selected' : ''}>נרשמו ב־30 הימים האחרונים</option><option value="hasform" ${bc.filter === 'hasform' ? 'selected' : ''}>מילאו טופס בריאות</option><option value="noform" ${bc.filter === 'noform' ? 'selected' : ''}>ללא טופס בריאות</option><option value="dormant60" ${bc.filter === 'dormant60' ? 'selected' : ''}>לא ביקרו 60+ יום</option></select></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="mini-btn" data-act="bc-all">בחירת כל הלקוחות הפעילות</button><button class="mini-btn" data-act="bc-none">ניקוי הבחירה</button>${sentCount ? '<button class="mini-btn" data-act="bc-sent-reset">איפוס סימון „נשלח”</button>' : ''}</div>
         ${cs.length ? `<div style="max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:4px 10px">${cs.map(c => `<label style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="bc-rcpt" data-id="${c.id}" ${isSel(c) ? 'checked' : ''}><b>${esc(c.name)}</b></span><span class="muted" style="font-size:13px">${esc(c.phone)}${bc.sent[c.id] ? ' · ✓ נשלח' : ''}</span></label>`).join('')}</div>` : '<div class="notice">אין עדיין לקוחות פעילות. אשרי כרטיס לקוחה או הוסיפי לקוחה חדשה.</div>'}
         <div style="margin-top:16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" data-act="bc-next" ${chosen.length ? '' : 'disabled'}>פתיחת בוואטסאפ לנמענת הבאה · נותרו ${Math.max(0, chosen.length - sentCount)}</button><span class="muted" style="font-size:13px">נפתח חלון וואטסאפ עם ההודעה מוכנה. אחרי השליחה לוחצים שוב על הכפתור וממשיכים לנמענת הבאה.</span></div></div>`;
@@ -470,8 +521,9 @@ function adminPanel() {
       <div class="row3"><label class="field"><span>מרווח פתיחת שעות (דקות)</span><input type="number" id="setStep" value="${s.slotStep}"></label><label class="field"><span>פתיחת יומן קדימה (ימים)</span><input type="number" id="setWin" value="${s.windowDays}"></label><label class="field"><span>תוקף בקשת תור (שעות)</span><input type="number" id="setTtl" value="${s.requestTtlHours}"></label></div>
       <button class="btn btn-primary btn-sm" data-act="set-save">שמירת הגדרות</button></div>
       <div class="card" style="margin-bottom:18px"><h3>חסימת ימים (חופשות)</h3><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><input type="date" id="blkDate" class="search" style="margin:0;max-width:190px"><input id="blkReason" class="search" placeholder="סיבה (אופציונלי)" style="margin:0;max-width:240px"><button class="mini-btn bad" data-act="block-add">חסימת היום</button></div>${(d.blocks || []).map(b => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(fmtDate(b.date))} ${b.reason ? '· ' + esc(b.reason) : ''}</span><button class="mini-btn" data-act="block-del" data-date="${esc(b.date)}">הסרה</button></div>`).join('') || '<p class="muted">אין ימים חסומים.</p>'}</div>
-      <div class="card" style="margin-bottom:18px"><h3>קוד כניסה</h3><p class="muted">הקוד הראשוני הוא 1234. מומלץ להחליף אותו לקוד אישי.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><input id="newPin" type="password" inputmode="numeric" class="search" placeholder="קוד חדש (4–8 ספרות)" style="margin:0;max-width:240px"><button class="mini-btn solid" data-act="pin-save">החלפת קוד</button></div></div>
-      <div class="card"><h3>סטטוס חיבורים</h3><p>SMS: ${d.sms && d.sms.configured ? '<span class="badge b-approved">מחובר · ' + esc(d.sms.provider) + '</span>' : '<span class="badge b-pending">לא מחובר — קוד ההדגמה מוצג במסך</span>'}</p><button class="mini-btn" data-act="rem-run">שליחת תזכורות למחר</button></div>`;
+      <div class="card" style="margin-bottom:18px"><h3>קוד כניסה</h3>${d.pinDefault ? '<div class="notice bad">הקוד עדיין ברירת מחדל. מומלץ להחליף אותו מיד לקוד אישי.</div>' : '<p class="muted">הקוד האישי שלך מוגדר.</p>'}<div style="display:flex;gap:10px;flex-wrap:wrap"><input id="newPin" type="password" inputmode="numeric" class="search" placeholder="קוד חדש (4–8 ספרות)" style="margin:0;max-width:240px"><button class="mini-btn solid" data-act="pin-save">החלפת קוד</button></div></div>
+      <div class="card"><h3>סטטוס חיבורים</h3><p>SMS: ${d.sms && d.sms.configured ? '<span class="badge b-approved">מחובר · ' + esc(d.sms.provider) + '</span>' : '<span class="badge b-pending">לא מחובר — קוד ההדגמה מוצג במסך</span>'}</p><button class="mini-btn" data-act="rem-run">שליחת תזכורות למחר</button></div>
+      ${pushBox(true)}`;
   }
   return '';
 }
@@ -539,7 +591,13 @@ const ACTIONS = {
   'pin-save': () => act(() => API.post('/api/admin/pin', { pin: $('#newPin').value }, { admin: true }), 'הקוד הוחלף'),
   'block-add': () => act(() => API.post('/api/admin/blocks', { date: $('#blkDate').value, reason: $('#blkReason').value }, { admin: true }), 'היום נחסם'),
   'block-del': el => act(() => API.del('/api/admin/blocks/' + el.dataset.date, { admin: true }), 'החסימה הוסרה'),
-  'rem-run': async () => { try { const r = await API.post('/api/admin/reminders', {}, { admin: true }); toast('נשלחו ' + r.sent + ' תזכורות (דולגו ' + r.skipped + ')'); admLoad(); } catch (e) { toast(e.message); } }
+  'rem-run': async () => { try { const r = await API.post('/api/admin/reminders', {}, { admin: true }); toast('נשלחו ' + r.sent + ' תזכורות (דולגו ' + r.skipped + ')'); admLoad(); } catch (e) { toast(e.message); } },
+  'intake-open': () => intakeModal(),
+  'push-on': () => pushEnable(false),
+  'push-off': () => pushDisable(false),
+  'apush-on': () => pushEnable(true),
+  'apush-off': () => pushDisable(true),
+  'push-test': () => pushTest()
 };
 
 /* ---------- BROADCAST ACTIONS ---------- */
@@ -561,8 +619,9 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const A = ST.admin; if (!A.bc) return;
+  if (e.target.id === 'bcFilter') { A.bc.filter = e.target.value; A.bc.sel = null; render(); return; }
   if (e.target.classList && e.target.classList.contains('bc-rcpt')) {
-    if (A.bc.sel === null || typeof A.bc.sel !== 'object') { A.bc.sel = {}; (A.data.bclients || []).filter(c => c.status === 'active').forEach(c => { A.bc.sel[c.id] = true; }); }
+    if (A.bc.sel === null || typeof A.bc.sel !== 'object') { A.bc.sel = {}; bcPool(A).forEach(c => { A.bc.sel[c.id] = true; }); }
     A.bc.sel[e.target.dataset.id] = e.target.checked;
   }
 });
