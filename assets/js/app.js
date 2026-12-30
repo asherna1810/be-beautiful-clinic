@@ -425,7 +425,7 @@ async function admLoad() {
     else if (t === 'waitlist') { A.data.wl = (await API.get('/api/admin/waitlist', { admin: true })).waitlist; }
     else if (t === 'broadcast') { A.data.bclients = (await API.get('/api/admin/clients', { admin: true })).clients; if (!A.bc) A.bc = bcNew(); }
     else if (t === 'messages') { A.data.msgs = (await API.get('/api/admin/messages', { admin: true })).messages; }
-    else if (t === 'settings') { const r = await API.get('/api/admin/settings', { admin: true }); A.data.set = r.settings; A.data.blocks = r.blocks; A.data.sms = r.sms; }
+    else if (t === 'settings') { const r = await API.get('/api/admin/settings', { admin: true }); A.data.set = r.settings; A.data.blocks = r.blocks; A.data.sms = r.sms; A.data.pinDefault = r.pinDefault; A.data.pushAdmin = r.pushAdmin; }
   } catch (e) { if (e.status === 401) { API.setAdminToken(null); A.token = null; } else A.err = e.message; }
   A.loading = false; if (route().name === 'admin') render(); if (t === 'settings') pushSync(true);
 }
