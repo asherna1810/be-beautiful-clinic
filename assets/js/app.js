@@ -568,6 +568,18 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('click', e => {
+  const logo = e.target.closest('.logo');
+  if (logo) {
+    if (Date.now() < (ST.logoLock || 0)) { e.preventDefault(); return; }
+    ST.logoTaps = (ST.logoTaps || 0) + 1;
+    clearTimeout(ST.logoTimer);
+    if (ST.logoTaps >= 8) {
+      ST.logoTaps = 0; ST.logoLock = Date.now() + 1200; ST.admin.err = null;
+      $('#mainNav').classList.remove('open');
+      e.preventDefault(); go('#/admin'); return;
+    }
+    ST.logoTimer = setTimeout(() => { ST.logoTaps = 0; }, 2500);
+  }
   const nav = e.target.closest('.main-nav a'); if (nav) { $('#mainNav').classList.remove('open'); }
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = ACTIONS[el.dataset.act]; if (!fn) return;
