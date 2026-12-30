@@ -1,11 +1,13 @@
 {
   "name": "B.E Beautiful – Advanced Cosmetic Boutique",
   "short_name": "B.E Beautiful",
-  "start_url": "./#home",
+  "description": "קליניקת בוטיק לקוסמטיקה מתקדמת – טיפולים, זמנים והאזור האישי.",
+  "start_url": "./#/",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#fcf8f4",
-  "theme_color": "#a66a58",
+  "orientation": "portrait",
+  "background_color": "#fbf7f2",
+  "theme_color": "#c48e79",
   "lang": "he",
   "dir": "rtl",
   "icons": [
