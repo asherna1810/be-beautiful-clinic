@@ -319,7 +319,7 @@ function intakeModal() {
     <div id="inMsg"></div><button class="btn btn-primary btn-block" type="submit">שמירת הצהרת הבריאות</button></form>`);
   $('#intakeForm').addEventListener('submit', async e => {
     e.preventDefault(); const btn = e.target.querySelector('button[type="submit"]'); const msg = $('#inMsg'); msg.innerHTML = ''; btn.disabled = true;
-    try { const r = await API.post('/api/me/intake', { allergies: $('#inAllergies').value, medications: $('#inMeds').value, conditions: $('.in-cond').filter(x => x.checked).map(x => x.value), otherCondition: $('#inOther').value, previous: $('#inPrev').value, notes: $('#inNotes').value, consentName: $('#inConsentName').value, consent: $('#inConsent').checked }); if (ST.me) ST.me.intake = r.intake; closeModal(); toast('הצהרת הבריאות נשמרה ✓'); render(); } catch (err) { btn.disabled = false; msg.innerHTML = '<div class="notice bad">' + esc(err.message) + '</div>'; }
+    try { const r = await API.post('/api/me/intake', { allergies: $('#inAllergies').value, medications: $('#inMeds').value, conditions: Array.from(document.querySelectorAll('.in-cond')).filter(x => x.checked).map(x => x.value), otherCondition: $('#inOther').value, previous: $('#inPrev').value, notes: $('#inNotes').value, consentName: $('#inConsentName').value, consent: $('#inConsent').checked }); if (ST.me) ST.me.intake = r.intake; closeModal(); toast('הצהרת הבריאות נשמרה ✓'); render(); } catch (err) { btn.disabled = false; msg.innerHTML = '<div class="notice bad">' + esc(err.message) + '</div>'; }
   });
 }
 function intakeAdminHtml(it) {
