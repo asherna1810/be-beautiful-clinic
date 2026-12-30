@@ -387,7 +387,7 @@ function changeModal(id) {
 }
 
 /* ---------- ADMIN ---------- */
-const ADM_TABS = [['overview', 'סקירה'], ['requests', 'בקשות ואישורים'], ['calendar', 'יומן'], ['clients', 'לקוחות'], ['treatments', 'מחירון'], ['waitlist', 'רשימת המתנה'], ['followups', 'הטיפול הבא'], ['broadcast', 'הודעות תפוצה'], ['messages', 'הודעות'], ['settings', 'הגדרות']];
+const ADM_TABS = [['overview', 'סקירה'], ['reports', 'דוחות'], ['requests', 'בקשות ואישורים'], ['calendar', 'יומן'], ['clients', 'לקוחות'], ['treatments', 'מחירון'], ['waitlist', 'רשימת המתנה'], ['followups', 'הטיפול הבא'], ['broadcast', 'הודעות תפוצה'], ['messages', 'הודעות'], ['settings', 'הגדרות']];
 /* ---------- BROADCAST TEMPLATES (from Einat's real messages) ---------- */
 const BC_TPL = [
   { id: 'price', name: 'מחירון טיפולי פנים', subject: 'מחירון טיפולי פנים – מעודכן', body: "🤍 B.E Beautiful\nAdvanced Cosmetic Boutique\nEinat Biton\n\nמחירון טיפולי פנים – מעודכן\n\n───────────────\n\n✨ טיפול פנים קלאסי\n350 ₪\n\n✨ טיפול אקנה / פיגמנטציה\n400 ₪\n\n✨ מזותרפיה / RF\nבשילוב בוסטרים קליניים\n500 ₪\n\n✨ טיפול מתקדם בשילוב PDRN (סלמון)\n600 ₪\n\n───────────────\n\n💫 הטבות ללקוחות קבועות על בסיס חודשי\n💫 קבלות דיגיטליות\n\n🖤 הטיפולים מבוצעים בהתאמה אישית\n🖤 שימוש בתכשירים ובחומרים קליניים איכותיים\n🖤 תכשירי בית בהתאמה אישית\n\nמותגים מקצועיים בקליניקה:\nHava Zingboim | KB Pure | Juliette Armand | Precise\n\n📞 לתיאום ושריון תורים – בפרטי\n\n───────────────\nBE Beautiful – The best version of yourself" },
@@ -419,6 +419,7 @@ async function admLoad() {
   const t = A.tab; A.loading = true;
   try {
     if (t === 'overview') A.data.ov = await API.get('/api/admin/overview', { admin: true });
+    else if (t === 'reports') A.data.rp = await API.get('/api/admin/reports', { admin: true });
     else if (t === 'requests') { const r = await API.get('/api/admin/bookings', { admin: true }); A.data.req = r.bookings.filter(b => ['pending', 'alternative', 'change_requested'].includes(b.status)); }
     else if (t === 'calendar') { const r = await API.get('/api/admin/bookings?from=' + A.date + '&to=' + A.date, { admin: true }); A.data.day = r.bookings; }
     else if (t === 'clients') { A.data.clients = (await API.get('/api/admin/clients', { admin: true })).clients; }
@@ -451,6 +452,22 @@ function adminPanel() {
       <div class="card" style="margin-bottom:20px"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">היום ביומן · ${esc(fmtDate(o.today))}</h3><button class="mini-btn" data-act="adm-tab" data-tab="calendar">ליומן המלא</button></div>
         ${o.todayList.length ? o.todayList.map(b => `<div class="adm-item" style="margin-top:10px"><div class="top"><div class="who"><b>${esc(b.time)} · ${esc(b.clientName)}</b><span>${esc(b.treatmentName)} · ${esc(b.clientPhone)}</span></div>${badge(b.status)}</div></div>`).join('') : '<p class="muted" style="margin-top:10px">אין תורים היום.</p>'}</div>
       <div class="card"><h3>פעולות מהירות</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="mini-btn solid" data-act="m-book-open">קביעת תור ידנית</button><button class="mini-btn" data-act="rem-run">שליחת תזכורות למחר</button><button class="mini-btn" data-act="adm-tab" data-tab="clients">לקוחות (${o.clients})</button><button class="mini-btn" data-act="adm-tab" data-tab="waitlist">רשימת המתנה (${o.waitlist})</button><button class="mini-btn" data-act="adm-tab" data-tab="followups">הטיפול הבא (${o.followupsDue || 0})</button></div></div>`;
+  }
+  if (t === 'reports') {
+    const r = d.rp; if (!r) return '<div class="loader"></div>';
+    const maxRev = Math.max(1, ...r.months.map(m => m.rev));
+    const maxW = Math.max(1, ...r.weekday.map(x => x.n));
+    const maxH = Math.max(1, ...r.hours.map(x => x.n));
+    const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
+    const mLabel = ym => { const a = ym.split('-'); return new Date(Number(a[0]), Number(a[1]) - 1, 1).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' }); };
+    const ils = n => Number(n || 0).toLocaleString('he-IL');
+    return `<h2>דוחות ותובנות</h2><p class="muted">תמונת מצב של העסק לפי הנתונים במערכת — מתעדכן אוטומטית.</p>
+      <div class="kpis"><div class="kpi"><b>₪${ils(r.revenue)}</b><span>הכנסות מטיפולים שהושלמו</span></div><div class="kpi"><b>${r.doneCount}</b><span>טיפולים שהושלמו</span></div><div class="kpi"><b>₪${ils(r.avgPrice)}</b><span>ממוצע לטיפול</span></div><div class="kpi"><b>${pct(r.noShow, r.totalAll)}%</b><span>לא הגיעו (${r.noShow})</span></div></div>
+      <div class="card" style="margin-top:18px"><h3>הכנסות לפי חודש</h3>${r.months.length ? r.months.map(m => `<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:15px"><b>${esc(mLabel(m.ym))}</b><span>₪${ils(m.rev)} · ${m.n} טיפולים</span></div><div style="height:10px;background:#f1e6de;border-radius:6px;margin-top:4px"><div style="height:10px;border-radius:6px;background:#c48e79;width:${Math.round(m.rev * 100 / maxRev)}%"></div></div></div>`).join('') : '<p class="muted">אין עדיין טיפולים שהושלמו.</p>'}</div>
+      <div class="card" style="margin-top:18px"><h3>הטיפולים המבוקשים</h3>${r.treatments.length ? r.treatments.map(x => `<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #f1e6de;font-size:15px"><span>${esc(x.name)}</span><span>${x.n} טיפולים · ₪${ils(x.rev)}</span></div>`).join('') : '<p class="muted">אין נתונים.</p>'}</div>
+      <div class="card" style="margin-top:18px"><h3>לפי יום בשבוע</h3><div style="display:flex;gap:8px;align-items:flex-end;height:120px">${['א','ב','ג','ד','ה','ו','ש'].map((lbl, i2) => { const x = r.weekday.find(v => v.w === i2) || { n: 0 }; return `<div style="flex:1;text-align:center"><div style="height:${Math.round(x.n * 88 / maxW)}px;background:#c48e79;border-radius:6px 6px 0 0;margin-bottom:4px"></div><span style="font-size:13px">${lbl}׳</span><div style="font-size:12px;color:#8a7a6f">${x.n || ''}</div></div>`; }).join('')}</div></div>
+      <div class="card" style="margin-top:18px"><h3>שעות מבוקשות</h3>${r.hours.length ? `<div style="display:flex;gap:6px;align-items:flex-end;height:110px">${r.hours.map(x => `<div style="text-align:center"><div style="width:34px;height:${Math.round(x.n * 80 / maxH)}px;background:#c48e79;border-radius:4px 4px 0 0"></div><span style="font-size:12px">${esc(x.h)}</span></div>`).join('')}</div>` : '<p class="muted">אין נתונים.</p>'}</div>
+      <div class="card" style="margin-top:18px"><h3>לקוחות</h3><div class="summary"><div class="line"><span>לקוחות עם טיפול שהושלם</span><span>${r.doneClients}</span></div><div class="line"><span>לקוחות חוזרות (2+ טיפולים)</span><span>${r.returning} · ${pct(r.returning, r.doneClients)}%</span></div><div class="line"><span>נרשמו החודש</span><span>${r.newThisMonth}</span></div><div class="line"><span>ביטולים (מבוטל, נדחה או פג תוקף)</span><span>${r.cancel}</span></div></div></div>`;
   }
   if (t === 'requests') {
     const list = d.req; if (!list) return '<div class="loader"></div>';
@@ -681,7 +698,7 @@ function render() {
   if (ST.loadError && !ST.treatments) { app.innerHTML = '<div class="wrap page"><div class="notice bad">' + esc(ST.loadError) + '</div><button class="btn btn-primary" onclick="location.reload()">ניסיון חוזר</button></div>'; return; }
   app.innerHTML = (views[r.name] || viewHome)();
   $$('.main-nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === ('#/' + (r.name === 'home' ? '' : r.name))));
-  if (r.name === 'admin' && ST.admin.token && !ST.admin.loading && ST.admin.data[ST.admin.tab === 'overview' ? 'ov' : ST.admin.tab === 'requests' ? 'req' : ST.admin.tab === 'calendar' ? 'day' : ST.admin.tab === 'clients' ? 'clients' : ST.admin.tab === 'client' ? 'cd' : ST.admin.tab === 'treatments' ? 'tr' : ST.admin.tab === 'waitlist' ? 'wl' : ST.admin.tab === 'followups' ? 'fu' : ST.admin.tab === 'messages' ? 'msgs' : ST.admin.tab === 'broadcast' ? 'bclients' : 'set'] === undefined) admLoad();
+  if (r.name === 'admin' && ST.admin.token && !ST.admin.loading && ST.admin.data[ST.admin.tab === 'overview' ? 'ov' : ST.admin.tab === 'reports' ? 'rp' : ST.admin.tab === 'requests' ? 'req' : ST.admin.tab === 'calendar' ? 'day' : ST.admin.tab === 'clients' ? 'clients' : ST.admin.tab === 'client' ? 'cd' : ST.admin.tab === 'treatments' ? 'tr' : ST.admin.tab === 'waitlist' ? 'wl' : ST.admin.tab === 'followups' ? 'fu' : ST.admin.tab === 'messages' ? 'msgs' : ST.admin.tab === 'broadcast' ? 'bclients' : 'set'] === undefined) admLoad();
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo({ top: 0, behavior: 'instant' }); });
 $('#burger').addEventListener('click', () => { const n = $('#mainNav'); n.classList.toggle('open'); });
