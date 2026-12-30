@@ -1,5 +1,5 @@
 /* B.E Beautiful – service worker (offline shell) */
-const CACHE = 'be-beautiful-v2';
+const CACHE = 'be-beautiful-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/css/style.css', './assets/js/data.js', './assets/js/api.js', './assets/js/app.js', './assets/logo.jpeg', './assets/icons/be-icon-192.png', './assets/einat.webp', './assets/einat-real.webp'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
