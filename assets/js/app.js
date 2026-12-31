@@ -21,7 +21,7 @@ const ST = {
   treatments: null, settings: null, sms: false, loadError: null,
   me: null, meLoading: false,
   login: { step: 'phone', phone: '', demo: '', err: '', busy: false, next: 'personal' },
-  wiz: { step: 1, tid: null, date: null, time: null, note: '', days: null, loading: false, err: null, done: null },
+  wiz: { step: 1, tid: null, date: null, time: null, note: '', days: null, cal: null, loading: false, err: null, done: null },
   filter: 'הכל', q: '',
   admin: { token: API.adminToken(), tab: 'overview', data: {}, busy: false, err: null, clientId: null, date: dstr(new Date()) }
 };
@@ -205,7 +205,7 @@ async function verifyOtp() {
     go('#/' + (next === 'booking' ? 'booking' : 'personal'));
   } catch (e) { ST.login.err = e.message; ST.login.busy = false; render(); }
 }
-function logout() { API.setClientToken(null); ST.me = null; ST.pushOn = false; ST.wiz = { step: 1, tid: null, date: null, time: null, note: '', days: null, loading: false, err: null, done: null }; toast('התנתקת מהאזור האישי'); go('#/personal'); }
+function logout() { API.setClientToken(null); ST.me = null; ST.pushOn = false; ST.wiz = { step: 1, tid: null, date: null, time: null, note: '', days: null, cal: null, loading: false, err: null, done: null }; toast('התנתקת מהאזור האישי'); go('#/personal'); }
 async function loadMe() { try { ST.me = await API.get('/api/me'); if (ST.me) pushSync(); } catch (e) { if (e.status === 401) { API.setClientToken(null); ST.me = null; ST.pushOn = false; } } }
 
 function viewLogin(next) {
@@ -231,10 +231,47 @@ function viewLogin(next) {
 
 /* ---------- BOOKING ---------- */
 async function loadDays(tid) {
-  ST.wiz.loading = true; ST.wiz.err = null; ST.wiz.days = null; render();
+  ST.wiz.loading = true; ST.wiz.err = null; ST.wiz.days = null; ST.wiz.cal = null; render();
   try { const r = await API.get('/api/availability?treatment=' + encodeURIComponent(tid), { auth: false }); ST.wiz.days = r.days || []; }
   catch (e) { ST.wiz.err = e.message; }
   ST.wiz.loading = false; render();
+}
+function calMonths(days) {
+  const ms = Array.from(new Set((days || []).map(d => String(d.date).slice(0, 7)))).sort();
+  if (!ms.length) return [];
+  const out = []; let [y, m] = ms[0].split('-').map(Number); const [y2, m2] = ms[ms.length - 1].split('-').map(Number);
+  while (y < y2 || (y === y2 && m <= m2)) { out.push(y + '-' + pad2(m)); m++; if (m > 12) { m = 1; y++; } }
+  return out;
+}
+function calHtml(days, sel, cur) {
+  const months = calMonths(days);
+  if (!months.length) return '';
+  const selM = sel ? String(sel).slice(0, 7) : '';
+  const ym = cur && months.includes(cur) ? cur : (months.includes(selM) ? selM : months[0]);
+  const idx = months.indexOf(ym);
+  const yy = Number(ym.slice(0, 4)), mm = Number(ym.slice(5, 7));
+  const firstDow = new Date(yy, mm - 1, 1).getDay();
+  const total = new Date(yy, mm, 0).getDate();
+  const avail = {}; (days || []).forEach(d => { avail[d.date] = (d.slots || []).length || 1; });
+  const today = dstr(new Date());
+  let cells = '';
+  for (let i = 0; i < firstDow; i++) cells += '<span class="cal-day empty" aria-hidden="true"></span>';
+  for (let n = 1; n <= total; n++) {
+    const ds = ym + '-' + pad2(n);
+    if (avail[ds]) cells += `<button type="button" class="cal-day has${sel === ds ? ' on' : ''}${ds === today ? ' today' : ''}" data-act="pick-date" data-date="${ds}" aria-label="${esc(fmtDate(ds))}" aria-pressed="${sel === ds}"><b>${n}</b><i>${avail[ds]}</i></button>`;
+    else cells += `<span class="cal-day off${ds === today ? ' today' : ''}" aria-hidden="true"><b>${n}</b></span>`;
+  }
+  const title = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'][mm - 1] + ' ' + yy;
+  return `<div class="cal" role="group" aria-label="לוח חודשי לבחירת תאריך">
+      <div class="cal-head">
+        <button type="button" class="cal-nav" data-act="cal-nav" data-ym="${months[idx - 1] || ''}" aria-label="חודש קודם" ${idx > 0 ? '' : 'disabled'}>›</button>
+        <div class="cal-title">${esc(title)}</div>
+        <button type="button" class="cal-nav" data-act="cal-nav" data-ym="${months[idx + 1] || ''}" aria-label="חודש הבא" ${idx < months.length - 1 ? '' : 'disabled'}>‹</button>
+      </div>
+      <div class="cal-grid cal-dow" aria-hidden="true"><span>א׳</span><span>ב׳</span><span>ג׳</span><span>ד׳</span><span>ה׳</span><span>ו׳</span><span>ש׳</span></div>
+      <div class="cal-grid">${cells}</div>
+      <div class="cal-legend"><span class="cal-key"></span>ימים פנויים · המספר הקטן = שעות פנויות</div>
+    </div>`;
 }
 function viewBooking() {
   if (!API.clientToken()) return `<div class="wrap page">${viewLogin('booking')}<style>.page .card{margin-top:0}</style></div>`;
@@ -260,9 +297,9 @@ function viewBooking() {
     const t = treatment(w.tid);
     main = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px"><div><h3 style="font-size:1.6rem;margin:0">${esc(t.name)}</h3><span class="muted">${fmtDur(t.duration)} · ${esc(fmtPrice(t))}</span></div><button class="mini-btn" data-act="wiz-back">שינוי טיפול</button></div>
       ${w.loading ? '<div class="loader"></div>' : w.err ? `<div class="notice bad">${esc(w.err)}</div>` : (!w.days || !w.days.length) ? `<div class="notice">כרגע אין מועדים פנויים שפתחה עינת לטיפול הזה. אפשר לפנות בוואטסאפ או להצטרף לרשימת המתנה.</div>` : `
-        <h4 style="margin-bottom:8px">בחרי יום</h4>
-        <div class="date-strip">${w.days.map(d => { const dt = parseD(d.date); return `<button class="date-chip ${w.date === d.date ? 'on' : ''}" data-act="pick-date" data-date="${d.date}"><span>${heDays[dt.getDay()]}׳</span><b>${dt.getDate()}</b><span>${dt.toLocaleDateString('he-IL', { month: 'short' })}</span></button>`; }).join('')}</div>
-        ${w.date ? `<h4 style="margin:18px 0 8px">בחרי שעה</h4><div class="slots">${(w.days.find(d => d.date === w.date) || { slots: [] }).slots.map(s => `<button class="slot ${w.time === s ? 'on' : ''}" data-act="pick-time" data-time="${s}">${s}</button>`).join('')}</div>` : '<p class="muted">בחרי יום כדי לראות שעות פנויות.</p>'}`}
+        <h4 style="margin-bottom:10px">בחרי יום בלוח</h4>
+        ${calHtml(w.days, w.date, w.cal)}
+        ${w.date ? `<h4 style="margin:18px 0 8px">בחרי שעה · ${esc(fmtDate(w.date))}</h4><div class="slots">${(w.days.find(d => d.date === w.date) || { slots: [] }).slots.map(s => `<button class="slot ${w.time === s ? 'on' : ''}" data-act="pick-time" data-time="${s}">${s}</button>`).join('')}</div>` : '<p class="muted" style="margin-top:12px">בחרי יום בלוח כדי לראות שעות פנויות.</p>'}}`}
       ${w.date && w.time ? `<div style="margin-top:20px"><button class="btn btn-primary" data-act="to-confirm">המשך לסיכום</button></div>` : ''}
     </div>`;
   } else if (w.step === 3) {
@@ -587,16 +624,17 @@ const ACTIONS = {
   'close-modal': () => closeModal(),
   'open-register': () => registerModal(),
   'chip': el => { ST.filter = el.dataset.cat; render(); },
-  'book': el => { ST.wiz = { step: 2, tid: el.dataset.tid, date: null, time: null, note: '', days: null, loading: false, err: null, done: null }; go('#/booking'); loadDays(el.dataset.tid); },
+  'book': el => { ST.wiz = { step: 2, tid: el.dataset.tid, date: null, time: null, note: '', days: null, cal: null, loading: false, err: null, done: null }; go('#/booking'); loadDays(el.dataset.tid); },
   'wait': el => { if (!API.clientToken()) { toast('כדי להצטרף לרשימת המתנה צריך להתחבר לאזור האישי'); go('#/personal'); return; } waitlistModal(el.dataset.tid); },
   'pick-t': el => { ST.wiz.tid = el.dataset.tid; ST.wiz.step = 2; ST.wiz.date = null; ST.wiz.time = null; loadDays(el.dataset.tid); },
-  'pick-date': el => { ST.wiz.date = el.dataset.date; ST.wiz.time = null; render(); },
+  'pick-date': el => { ST.wiz.date = el.dataset.date; ST.wiz.cal = String(el.dataset.date || '').slice(0, 7) || null; ST.wiz.time = null; render(); },
+  'cal-nav': el => { if (el.dataset.ym) { ST.wiz.cal = el.dataset.ym; render(); } },
   'pick-time': el => { ST.wiz.time = el.dataset.time; render(); },
   'to-confirm': () => { ST.wiz.step = 3; render(); },
   'wiz-back': () => { ST.wiz.step = 1; render(); },
   'wiz-back2': () => { ST.wiz.step = 2; render(); },
   'wiz-submit': () => submitBooking(),
-  'wiz-restart': () => { ST.wiz = { step: 1, tid: null, date: null, time: null, note: '', days: null, loading: false, err: null, done: null }; render(); },
+  'wiz-restart': () => { ST.wiz = { step: 1, tid: null, date: null, time: null, note: '', days: null, cal: null, loading: false, err: null, done: null }; render(); },
   'cancel-b': el => { if (!confirm('לבטל את הבקשה/התור? התזכורת תישלח ולא יהיה ניתן לשחזר.')) return; act(() => API.post('/api/bookings/' + el.dataset.id + '/cancel', {}), 'בוטל'); },
   'accept-alt': el => act(() => API.post('/api/bookings/' + el.dataset.id + '/accept-alternative', {}), 'המועד אושר!'),
   'decline-alt': el => act(() => API.post('/api/bookings/' + el.dataset.id + '/decline-alternative', {}), 'ההצעה נדחתה'),
@@ -628,7 +666,7 @@ const ACTIONS = {
   'block-del': el => act(() => API.del('/api/admin/blocks/' + el.dataset.date, { admin: true }), 'החסימה הוסרה'),
   'cal-copy': el => { const i = el.closest('.card').querySelector('input'); const done = () => toast('הקישור הועתק'); if (navigator.clipboard) navigator.clipboard.writeText(i.value).then(done, () => toast('לא ניתן להעתיק — סמני והעתיקי ידנית')); else toast('סמני והעתיקי ידנית'); },
   'rem-run': async () => { try { const r = await API.post('/api/admin/reminders', {}, { admin: true }); toast('נשלחו ' + r.sent + ' תזכורות (דולגו ' + r.skipped + ')'); admLoad(); } catch (e) { toast(e.message); } },
-  'fu-book-client': el => { ST.wiz = { step: 2, tid: el.dataset.tid, date: null, time: null, note: '', days: null, loading: false, err: null, done: null }; go('#/booking'); loadDays(el.dataset.tid); },
+  'fu-book-client': el => { ST.wiz = { step: 2, tid: el.dataset.tid, date: null, time: null, note: '', days: null, cal: null, loading: false, err: null, done: null }; go('#/booking'); loadDays(el.dataset.tid); },
   'fu-remind': el => act(() => API.post('/api/admin/followups/' + el.dataset.id + '/remind', {}, { admin: true }), 'התזכורת נשלחה'),
   'fu-dismiss': el => { if (!confirm('להסיר את המעקב?')) return; act(() => API.post('/api/admin/followups/' + el.dataset.id + '/dismiss', {}, { admin: true }), 'המעקב הוסר'); },
   'fu-book': el => { const f = ((ST.admin.data.fu || {}).followups || []).find(x => String(x.id) === String(el.dataset.id)); if (!f) return; bookModal('קביעת תור · ' + f.client_name, () => admLoad(), { clientId: f.client_id, treatmentId: f.treatment_id }); },
@@ -716,7 +754,7 @@ async function init() {
   render();
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('./sw.js'); } catch (e) {} }
   const r = route();
-  if (r.name === 'booking' && r.q.get('t')) { ST.wiz = { step: 2, tid: r.q.get('t'), date: null, time: null, note: '', days: null, loading: false, err: null, done: null }; if (API.clientToken()) loadDays(ST.wiz.tid); }
+  if (r.name === 'booking' && r.q.get('t')) { ST.wiz = { step: 2, tid: r.q.get('t'), date: null, time: null, note: '', days: null, cal: null, loading: false, err: null, done: null }; if (API.clientToken()) loadDays(ST.wiz.tid); }
   if (r.name === 'admin' && ST.admin.token) admLoad();
 }
 init();
